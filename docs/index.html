@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FX Paper Trade Dashboard</title>
+    <!-- TradingView Lightweight Charts の公式CDN読み込み -->
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #121212;
+            color: #d1d4dc;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+        }
+        header {
+            height: 45px;
+            padding: 0 16px;
+            background-color: #1e1e1e;
+            border-bottom: 1px call #2a2a2a;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        #chart-container {
+            width: 100vw;
+            height: calc(100vh - 45px);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <span>USD/JPY ペーパートレード (fx_mom_v1)</span>
+        <span id="update-time" style="font-size: 11px; color: #888;">読み込み中...</span>
+    </header>
+    
+    <div id="chart-container"></div>
+
+    <script>
+        // チャートの初期化 (ダークテーマ)
+        const chartContainer = document.getElementById('chart-container');
+        const chart = LightweightCharts.createChart(chartContainer, {
+            width: chartContainer.clientWidth,
+            height: chartContainer.clientHeight,
+            layout: {
+                background: { type: 'solid', color: '#121212' },
+                textColor: '#d1d4dc',
+            },
+            grid: {
+                vertLines: { color: '#2a2a2a' },
+                horzLines: { color: '#2a2a2a' },
+            },
+            crosshair: {
+                mode: LightweightCharts.CrosshairMode.Normal,
+            },
+            rightPriceScale: {
+                borderColor: '#2a2a2a',
+            },
+            timeScale: {
+                borderColor: '#2a2a2a',
+                timeVisible: true,
+            },
+        });
+
+        // 1. ローソク足シリーズの追加
+        const candlestickSeries = chart.addCandlestickSeries({
+            upColor: '#26a69a',
+            downColor: '#ef5350',
+            borderVisible: false,
+            wickUpColor: '#26a69a',
+            wickDownColor: '#ef5350',
+        });
+
+        // 2. 200日移動平均線 (SMA200) のライン追加
+        const smaSeries = chart.addLineSeries({
+            color: '#2962ff',
+            lineWidth: 2,
+            title: 'SMA200',
+        });
+
+        // 3. サーバー上のJSONデータを非同期で取得して描画
+        fetch('data/fx_paper_trade.json')
+            .then(response => response.json())
+            .then(data => {
+                // 更新日時の表示
+                if (data.updated_at) {
+                    document.getElementById('update-time').textContent = `更新: ${data.updated_at}`;
+                }
+
+                // ローソク足データの流し込み
+                const candleData = data.candlestick.map(item => ({
+                    time: item.time,
+                    open: item.open,
+                    high: item.high,
+                    low: item.low,
+                    close: item.close,
+                }));
+                candlestickSeries.setData(candleData);
+
+                // SMA200データの流し込み
+                const smaData = data.candlestick
+                    .filter(item => item.sma200 !== undefined)
+                    .map(item => ({
+                        time: item.time,
+                        value: item.sma200,
+                    }));
+                smaSeries.setData(smaData);
+
+                // 売買シグナルマーカー (▲ BUY / ▼ SELL) のセット
+                if (data.markers && data.markers.length > 0) {
+                    candlestickSeries.setMarkers(data.markers);
+                }
+
+                // 最新のチャート位置に自動フィット
+                chart.timeScale().fitContent();
+            })
+            .catch(error => {
+                console.error('データの読み込みに失敗しました:', error);
+                document.getElementById('update-time').textContent = 'データ読み込みエラー';
+            });
+
+        // スマホやiPadの画面回転・リサイズに追従
+        window.addEventListener('resize', () => {
+            chart.resize(chartContainer.clientWidth, chartContainer.clientHeight);
+        });
+    </script>
+</body>
+</html>
